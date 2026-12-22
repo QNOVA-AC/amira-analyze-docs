@@ -21,20 +21,9 @@ curl https://api.insightflow.studio/projects \
   -H "X-Api-Key: ak_XXXXXXXX_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
 ```
 
-In Amira Analyze, open **Organization settings** and choose the **API keys** tab. An administrator of your organization can create keys there.
+API keys provide full organization-level access. The key format is 44 characters: `ak_XXXXXXXX_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX`.
 
-A key belongs to one organization and never reaches the data of another one. It has 44 characters. When you create a key, you choose its access:
-
-| Access | What the key can do |
-|---|---|
-| **Read only** (recommended) | Read data with `GET` requests, and send queries to the [Reporting API](/api-reference/reporting/overview) |
-| **Read and write** | Also upload files, start processing, and create, change, or delete data |
-
-A read-only key that calls a write endpoint gets `403` with the message `This API key is read-only`.
-
-<Warning>
-  Keep API keys on your server. Never put them into a website or an app that others can open.
-</Warning>
+Retrieve your API key from the InsightFlow dashboard under **Settings > API Keys**.
 
 ## Response Format
 
@@ -49,20 +38,16 @@ All responses use a standard envelope:
 }
 ```
 
-When a request fails, the response contains a message and a request ID:
+On errors, the response includes an error message:
 
 ```json
 {
+  "statusCode": 400,
   "success": false,
   "message": "Validation failed",
-  "requestId": "550e8400-e29b-41d4-a716-446655440000",
-  "errors": [
-    { "path": "body.name", "message": "Invalid input: expected string, received undefined" }
-  ]
+  "data": null
 }
 ```
-
-See [Error Handling](/api-reference/errors) for all details.
 
 ## Pagination
 
@@ -73,12 +58,12 @@ List endpoints return paginated results. Use `page` and `limit` query parameters
 | `page` | integer | 1 | 1+ | Page number |
 | `limit` | integer | 10 | 1–100 | Items per page |
 
-The list is named after the resource, for example `projects` or `agents`. Next to it you find the page details:
+Every paginated response includes:
 
 ```json
 {
   "data": {
-    "projects": [ ... ],
+    "items": [ ... ],
     "pagination": {
       "page": 1,
       "limit": 10,
@@ -91,10 +76,6 @@ The list is named after the resource, for example `projects` or `agents`. Next t
 }
 ```
 
-<Note>
-  A few endpoints differ: audit logs, files, storage connections, and sync logs return `pages` in place of `totalPages`. Lookups return `pagination` next to `data`. The Reporting API uses a cursor. Each endpoint page shows its exact response.
-</Note>
-
 ## Sorting
 
 Most list endpoints support `sortBy` and `sortOrder` query parameters. Available sort fields vary by resource — check each endpoint for details.
@@ -105,7 +86,7 @@ GET /projects?sortBy=createdAt&sortOrder=desc
 
 ## Entity Hierarchy
 
-Amira Analyze organizes data in a strict hierarchy. Every entity belongs to the level above it.
+InsightFlow organizes data in a strict hierarchy. Every entity belongs to the level above it.
 
 ```
 Organization (scoped by API key)
@@ -123,18 +104,18 @@ The evaluation workflow follows this sequence:
 
 <Steps>
   <Step title="Upload files">
-    Upload recordings with the File Manager endpoints or import them from an external storage connection such as SFTP, FTPS, or S3.
+    Upload audio/video recordings via the Files API or sync from external storage connections (FTP, S3, Azure, etc.).
   </Step>
   <Step title="Create a processing job">
-    Submit a job with the evaluation type (`ai`, `human`, or `hybrid`), files, and assigned agents. `hybrid` must be switched on for your organization.
+    Submit a job specifying the evaluation type (`ai` or `human`), files, and assigned agents.
   </Step>
   <Step title="Monitor processing runs">
-    Each file becomes a run that progresses through: `queued` → `transcribing` → `anonymizing` → `evaluating` → `completed`. Runs that need a person wait in `awaiting_evaluation`. A run can also end as `failed`, `not_evaluable` (for example a silent recording), or `cancelled`.
+    Each file becomes a run that progresses through: `queued` → `transcribing` → `anonymizing` → `evaluating` → `completed`.
   </Step>
   <Step title="Review evaluations">
     View AI-generated or human-submitted answers with calculated scores. Update answers or exclude from analytics as needed.
   </Step>
   <Step title="Analyze results">
-    Read results and figures with the [Reporting API](/api-reference/reporting/overview), or let [webhooks](/api-reference/webhooks/overview) tell you when a call is done.
+    Use Analytics and AI Analytics endpoints for dashboards, leaderboards, trends, calibration, and AI-powered insights.
   </Step>
 </Steps>
