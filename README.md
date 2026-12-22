@@ -31,6 +31,8 @@ View at `http://localhost:3000`.
 
 Changes pushed to `main` are automatically deployed via the Mintlify GitHub app.
 
+The app needs access to this repository. It reports each deployment as a check on the commit and skips commits that change no files.
+
 ## Structure
 
 ```
