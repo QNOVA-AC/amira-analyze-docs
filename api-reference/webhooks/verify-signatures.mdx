@@ -1,0 +1,72 @@
+---
+title: "Verify Signatures"
+description: "Make sure a webhook really comes from Amira Analyze"
+icon: "shield-check"
+---
+
+Every webhook is signed with the secret of your endpoint. Check the signature before you use the content.
+
+1. Join the value of `X-Amira-Timestamp`, a dot and the **raw** request body.
+2. Create an HMAC-SHA256 of that text with your secret, as a hex string.
+3. Compare `v1=` plus the result with `X-Amira-Signature`.
+4. Reject messages with a timestamp older than 5 minutes.
+
+<Tabs>
+  <Tab title="JavaScript">
+    ```javascript
+    import crypto from 'node:crypto';
+    import express from 'express';
+
+    const app = express();
+    const secret = process.env.AMIRA_WEBHOOK_SECRET;
+
+    // The raw body is needed: parsing and re-serializing JSON changes the signature.
+    app.post('/webhooks/amira', express.raw({ type: 'application/json' }), (req, res) => {
+      const timestamp = req.get('X-Amira-Timestamp') ?? '';
+      const received = Buffer.from(req.get('X-Amira-Signature') ?? '');
+      const expected = Buffer.from(
+        'v1=' + crypto.createHmac('sha256', secret).update(`${timestamp}.${req.body}`).digest('hex')
+      );
+
+      const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+      const valid = received.length === expected.length && crypto.timingSafeEqual(received, expected);
+      if (!fresh || !valid) return res.sendStatus(401);
+
+      const message = JSON.parse(req.body);
+      res.sendStatus(204);
+      // Handle message.event here
+    });
+    ```
+  </Tab>
+  <Tab title="Python">
+    ```python
+    import hashlib
+    import hmac
+    import os
+    import time
+
+    from flask import Flask, abort, request
+
+    app = Flask(__name__)
+    secret = os.environ['AMIRA_WEBHOOK_SECRET'].encode()
+
+    @app.post('/webhooks/amira')
+    def amira_webhook():
+        timestamp = request.headers.get('X-Amira-Timestamp', '0')
+        received = request.headers.get('X-Amira-Signature', '')
+        body = request.get_data()  # raw body
+        expected = 'v1=' + hmac.new(secret, timestamp.encode() + b'.' + body, hashlib.sha256).hexdigest()
+
+        if abs(time.time() - int(timestamp)) > 300 or not hmac.compare_digest(received, expected):
+            abort(401)
+
+        message = request.get_json()
+        # Handle message['event'] here
+        return '', 204
+    ```
+  </Tab>
+</Tabs>
+
+## Change the secret
+
+Rotate the secret under **System > Integrations > Webhooks**. The old secret stops working at once, so update your system right after.
