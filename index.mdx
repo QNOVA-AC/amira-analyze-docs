@@ -1,10 +1,10 @@
 ---
-title: "Amira Analyze API"
-description: "Connect your systems to Amira Analyze: manage your organization, process recordings and read the results"
+title: "InsightFlow API"
+description: "Integrate quality assurance, analytics, and AI-powered insights into your workflows"
 ---
 
 <Note>
-  **Base URL** &nbsp; `https://api.insightflow.studio` &nbsp;&nbsp;|&nbsp;&nbsp; **Version** &nbsp; `1.1.0`
+  **Base URL** &nbsp; `https://api.insightflow.studio` &nbsp;&nbsp;|&nbsp;&nbsp; **Version** &nbsp; `1.0.0` &nbsp;&nbsp;|&nbsp;&nbsp; **OpenAPI 3.0.3**
 </Note>
 
 <Columns cols={3}>
@@ -50,11 +50,11 @@ Set up your organizational structure. Entities follow a strict hierarchy: **Proj
 
 ## Evaluation Workflow
 
-Have recordings evaluated by AI, by people or by both. Track progress from upload through scoring.
+Process audio recordings through AI or human evaluation pipelines. Track progress from upload through scoring.
 
 <Columns cols={2}>
   <Card title="Processing Jobs" icon="microchip" href="/api-reference/processing-jobs/list">
-    Create evaluation jobs with mode (AI, human or hybrid), campaign, and file-agent assignments. Retry failed runs.
+    Create evaluation jobs specifying AI or human mode, campaign, and file-agent assignments. Retry failed runs.
   </Card>
   <Card title="Processing Runs" icon="rotate" href="/api-reference/processing-runs/list">
     Track individual runs through queued, transcribing, anonymizing, evaluating, and completed stages.
@@ -78,7 +78,7 @@ Define evaluation criteria with questions, blocks, and versioned questionnaires.
 
 <Columns cols={3}>
   <Card title="Questions" icon="circle-question" href="/api-reference/questions/list">
-    Templates with configurable answer types: boolean, rating, numeric, select, text, date, duration.
+    Templates with configurable answer types: boolean, rating, numeric, select, text, date.
   </Card>
   <Card title="Questionnaires" icon="list-check" href="/api-reference/questionnaires/list">
     Versioned evaluation forms assembled from blocks and questions. Supports restore.
@@ -108,7 +108,7 @@ Upload, browse, and sync files from external storage providers.
     Browse, upload, download, and manage audio, video, and document files.
   </Card>
   <Card title="Storage Connections" icon="plug" href="/api-reference/storage-connections/list">
-    Import recordings from external sources such as SFTP, FTPS, or S3, on a schedule if you like.
+    Connect external sources — S3, SFTP, Azure Blob, GCS, Dropbox, OneDrive, and more.
   </Card>
   <Card title="Sync Logs" icon="clock-rotate-left" href="/api-reference/sync-logs/list">
     Track file sync operations with per-file success, failure, and skip details.
@@ -117,16 +117,37 @@ Upload, browse, and sync files from external storage providers.
 
 ---
 
-## Results & Reporting
+## Analytics & Intelligence
 
-Bring evaluations into your own systems and follow what happens in your organization.
+Dashboards, AI-powered insights, monitoring, and reporting across your quality data.
 
 <Columns cols={3}>
-  <Card title="Reporting API" icon="chart-column" href="/api-reference/reporting/overview">
-    Read evaluations, transcripts, and aggregated figures. Built for BI tools and data warehouses.
+  <Card title="Analytics" icon="chart-mixed" href="/api-reference/analytics/overview">
+    Overview dashboard, agent scorecards, leaderboard, trends, calibration, and hierarchy comparison.
   </Card>
-  <Card title="Webhooks" icon="webhook" href="/api-reference/webhooks/overview">
-    Get a message as soon as a call is evaluated, fails, or cannot be evaluated.
+  <Card title="AI Analytics" icon="brain" href="/api-reference/ai-analytics/agent-profile">
+    AI-generated agent profiles, competency tracking, coaching priorities, and org-wide insights.
+  </Card>
+  <Card title="Monitoring" icon="gauge-high" href="/api-reference/monitoring/quality-monitor">
+    Quality and question monitoring with time-bucketed pass rates and entity breakdowns.
+  </Card>
+</Columns>
+
+<Columns cols={3}>
+  <Card title="Benchmark" icon="ranking-star" href="/api-reference/benchmark/get">
+    Benchmark matrix comparing pass rates across agents, teams, and projects.
+  </Card>
+  <Card title="Management Report" icon="file-chart-column" href="/api-reference/management-report/get">
+    Aggregated KPIs, NPS, sentiment trends, and AI-generated status reports.
+  </Card>
+  <Card title="Evaluation Results" icon="table-list" href="/api-reference/evaluation-results/get">
+    Paginated evaluation results with sorting, filtering, and entity name resolution.
+  </Card>
+</Columns>
+
+<Columns cols={2}>
+  <Card title="AI Chatbot" icon="message-bot" href="/api-reference/chatbot/list-conversations">
+    Conversational analytics with multi-turn AI chat and tool-calling for data exploration.
   </Card>
   <Card title="Audit Logs" icon="scroll" href="/api-reference/audit-logs/list">
     Activity tracking with severity levels, user attribution, and CSV/JSON export.
