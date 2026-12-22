@@ -1,14 +1,15 @@
-# InsightFlow API Documentation
+# Amira Analyze API Documentation
 
-Public API reference documentation for the InsightFlow platform, built with [Mintlify](https://mintlify.com).
+Public API reference documentation for Amira Analyze, built with [Mintlify](https://mintlify.com).
 
 ## What's included
 
-- **102 API endpoints** across 20 resource groups
+- **109 API endpoints**: 104 in the main API and 5 in the Reporting API
 - Quick Start guide with cURL, JavaScript, and Python examples
 - Error handling reference
 - Interactive API playground
-- OpenAPI 3.0.3 specification
+- Guides for the Reporting API and webhooks
+- OpenAPI specifications for both APIs
 
 ## Development
 
@@ -34,13 +35,22 @@ Changes pushed to `main` are automatically deployed via the Mintlify GitHub app.
 
 ```
 ├── docs.json                  # Site configuration
-├── openapi.json               # OpenAPI specification
 ├── index.mdx                  # Landing page
 ├── global.css                 # Custom styles
+├── logo/                      # Amira Analyze logo for light and dark mode
 └── api-reference/
     ├── introduction.mdx       # API overview
     ├── quickstart.mdx         # Quick start guide
     ├── errors.mdx             # Error handling
-    ├── openapi.json           # OpenAPI spec
-    └── [endpoints]/           # 20 endpoint groups
+    ├── openapi.json           # OpenAPI spec of the main API
+    ├── reporting-v1.openapi.json  # OpenAPI spec of the Reporting API
+    ├── reporting/             # Reporting API guide and endpoints
+    ├── webhooks/              # Webhook guides
+    └── [endpoints]/           # One folder per resource
 ```
+
+## Keeping the docs up to date
+
+- `reporting-v1.openapi.json` is a copy of `docs/api/reporting-v1.openapi.json` in the backend repository, with the public server address, API key authentication only, and shorter titles.
+- `openapi.json` is maintained here. Update it when a release adds, changes, or removes an endpoint.
+- Run `mint broken-links` before you push.

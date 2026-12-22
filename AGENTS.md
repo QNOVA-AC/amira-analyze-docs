@@ -14,8 +14,9 @@
 
 ## Terminology
 
-{/* Add product-specific terms and preferred usage */}
-{/* Example: Use "workspace" not "project", "member" not "user" */}
+- The product is called **Amira Analyze**. Never use InsightFlow or QNova in texts. The domains `api.insightflow.studio` and `docs.insightflow.studio` stay as they are.
+- Use "evaluation form" in guides and `questionnaire` for the API resource
+- Use American spelling ("organization", "anonymize")
 
 ## Style preferences
 
@@ -29,5 +30,6 @@
 
 ## Content boundaries
 
-{/* Define what should and shouldn't be documented */}
-{/* Example: Don't document internal admin features */}
+- Document only what customers can call with an API key
+- Never name the AI vendors or models behind Amira Analyze
+- Never document internal fields, admin features, or the staging environment

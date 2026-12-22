@@ -1,0 +1,4415 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Amira Analyze Reporting API",
+    "version": "1.0.0",
+    "description": "Read-only access to evaluated calls for reporting and data-warehouse integrations.\n\nAggregates: POST /v1/reporting/query runs the analytics engine (the same figures as the dashboards) with the ids listed by GET /v1/reporting/catalog.\n\nAuthentication: an API key of the organization in the `X-Api-Key` header (a read-only key is recommended).\n\nNames follow the organization's privacy settings: file names are anonymized when anonymization is on, and API keys see agent aliases unless the organization chose real names for the API.\n\nCompatibility: v1 only ever adds fields. Ignore fields you do not know; a breaking change gets a new version."
+  },
+  "servers": [
+    {
+      "url": "https://api.insightflow.studio",
+      "description": "Production"
+    }
+  ],
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Evaluations"
+    },
+    {
+      "name": "Analytics"
+    }
+  ],
+  "paths": {
+    "/v1/reporting/evaluations": {
+      "get": {
+        "operationId": "listEvaluations",
+        "tags": [
+          "Evaluations"
+        ],
+        "summary": "List evaluations",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Call date from (inclusive). The call date is the recording date, or the processing date when the recording date is unknown.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Call date to (exclusive).",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "changedSince",
+            "in": "query",
+            "required": false,
+            "description": "Return evaluations created, changed, superseded or deleted at or after this instant, ordered by change time. Deleted evaluations come back as tombstones (`deleted: true`) and superseded evaluations (replaced by a reprocess or re-evaluation of the same call) as tombstone-style rows (`superseded: true`, `supersededBy` = the replacing evaluation), whatever `status` and `includeSuperseded` say: drop such rows from your copy, otherwise the call is counted twice. For an incremental sync store the largest `updatedAt` you received and pass it (minus a minute of safety margin) next time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status to return. Default `completed`. Deleted evaluations are returned whatever their status when you use `changedSince`. `not_evaluable` returns evaluations in which no question could be scored; calls without any evaluation, for example silent recordings, are not listed.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "completed",
+                "draft",
+                "not_evaluable",
+                "cancelled",
+                "all"
+              ],
+              "default": "completed"
+            }
+          },
+          {
+            "name": "includeSuperseded",
+            "in": "query",
+            "required": false,
+            "description": "Also return evaluations replaced by a reprocess of the same call (period queries). Default false. With `changedSince` superseded rows are always returned, flagged `superseded: true`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            }
+          },
+          {
+            "name": "campaignId",
+            "in": "query",
+            "required": false,
+            "description": "Only this campaign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Keep all other parameters unchanged while paging.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size, 1–500.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of evaluations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/EvaluationListV1"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters, or the caller has no organization context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key / token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the evaluation.view permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (600 requests per minute per API key). See the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "List evaluations by call period or changed since a timestamp."
+      }
+    },
+    "/v1/reporting/evaluations/{id}": {
+      "get": {
+        "operationId": "getEvaluation",
+        "tags": [
+          "Evaluations"
+        ],
+        "summary": "Get evaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Evaluation id (UUID).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The evaluation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/EvaluationV1"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters, or the caller has no organization context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key / token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the evaluation.view permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such evaluation in this organization (or outside the caller's data scope).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (600 requests per minute per API key). See the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "One evaluation in full: scores, blocks, answers, comments, AI reasoning, tags and insights."
+      }
+    },
+    "/v1/reporting/evaluations/{id}/transcript": {
+      "get": {
+        "operationId": "getEvaluationTranscript",
+        "tags": [
+          "Evaluations"
+        ],
+        "summary": "Get transcript",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Evaluation id (UUID).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The transcript.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TranscriptV1"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters, or the caller has no organization context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key / token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the evaluation.view permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such evaluation, or it has no transcript.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The transcript was deleted by the retention policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TranscriptGoneV1"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (600 requests per minute per API key). See the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "The transcript the evaluation was scored on (anonymized when anonymization was on)."
+      }
+    },
+    "/v1/reporting/query": {
+      "post": {
+        "operationId": "runQuery",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Query figures",
+        "description": "Aggregated figures, the same as in the dashboards. Choose metrics from the [catalog](/api-reference/reporting/catalog), group them by up to three fields, levels or time steps, and limit the time range.\n\nEvery value comes with `n`, the number of evaluations behind it. An empty value is `null`, never `0`, and `reason` says why it is empty. Values of small groups can be suppressed to protect individuals.\n\nOnly evaluations that count are included: completed, not excluded and not replaced by a newer one. Agents are shown with their alias, unless your organization shows real names in the API.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportingQueryRequestV1"
+              },
+              "example": {
+                "spec": {
+                  "dataset": "evaluations",
+                  "metrics": [
+                    "quality_score",
+                    "ko_rate"
+                  ],
+                  "groupBy": [
+                    {
+                      "dimension": "team"
+                    },
+                    {
+                      "time": "month"
+                    }
+                  ],
+                  "timeRange": {
+                    "preset": "last_12_months"
+                  },
+                  "compare": "none"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The query result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/QueryResultV1"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters, or the caller has no organization context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key / token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks evaluation.view, the organization has not enabled analytics (`customDashboards`), or the query uses something the caller may not (agent dimension closed by the organization, free text, rankings switched off, inline metrics). `errors[].code` says which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The query is invalid: `errors[]` holds `{code, message, path}` (e.g. field_unknown, metric_unknown, range_too_long, grain_too_fine).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (600 requests per minute per API key, plus the organization's analytics query budget). See the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The query took too long (`query_timeout`). Narrow the period or the groupings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reporting/catalog": {
+      "get": {
+        "operationId": "getCatalog",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Get catalog",
+        "responses": {
+          "200": {
+            "description": "The catalog of this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "data",
+                    "message",
+                    "success"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReportingCatalogV1"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters, or the caller has no organization context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key / token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks evaluation.view, the organization has not enabled analytics (`customDashboards`), or the query uses something the caller may not (agent dimension closed by the organization, free text, rankings switched off, inline metrics). `errors[].code` says which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (600 requests per minute per API key). See the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Datasets, released fields and metrics a query may use."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "API key of your organization. A read-only key is enough and recommended."
+      }
+    },
+    "schemas": {
+      "BlockV1": {
+        "type": "object",
+        "properties": {
+          "blockId": {
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "earned": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxScore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scorePercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knockedOut": {
+            "type": "boolean"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionV1"
+            }
+          }
+        },
+        "required": [
+          "blockId",
+          "name",
+          "earned",
+          "maxScore",
+          "scorePercent",
+          "knockedOut",
+          "questions"
+        ]
+      },
+      "CatalogFieldV1": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "FieldRef used in spec.groupBy, spec.filters, state.fields and sort (e.g. sys.evaluations.callDate, q.<questionKey>)"
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "evaluations",
+                "answers",
+                "runs",
+                "activity",
+                "pairs"
+              ]
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "category",
+              "multi_category",
+              "boolean",
+              "number",
+              "duration",
+              "date",
+              "identifier",
+              "text"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freeText": {
+            "type": "boolean"
+          },
+          "pii": {
+            "type": "boolean"
+          },
+          "groupable": {
+            "type": "boolean"
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "sortable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "datasets",
+          "type",
+          "label",
+          "description",
+          "unit",
+          "freeText",
+          "pii",
+          "groupable",
+          "filterable",
+          "sortable"
+        ],
+        "description": "A released catalog field. New types and keys may be added."
+      },
+      "CatalogMetricV1": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Metric id for spec.metrics (built-in snake_case ids, custom met_ ids)"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "evaluations",
+              "answers",
+              "runs",
+              "activity",
+              "pairs"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "count",
+              "ratio",
+              "sum",
+              "avg",
+              "median",
+              "distinct",
+              "p50",
+              "p90"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "number",
+              "percent",
+              "duration",
+              "decimal",
+              "score"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "higher",
+              "lower",
+              "neutral"
+            ]
+          },
+          "decimals": {
+            "type": "integer"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minSample": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "custom": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "dataset",
+          "kind",
+          "format",
+          "direction",
+          "decimals",
+          "scale",
+          "minSample",
+          "available",
+          "custom"
+        ],
+        "description": "A metric of the organization's library."
+      },
+      "ConditionV1": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "eq",
+                  "neq",
+                  "in",
+                  "nin",
+                  "exists",
+                  "missing",
+                  "contains_any",
+                  "contains_all",
+                  "is_true",
+                  "is_false",
+                  "gt",
+                  "gte",
+                  "lt",
+                  "lte",
+                  "between",
+                  "before",
+                  "after",
+                  "contains",
+                  "not_contains"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "values": {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "field",
+              "op"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "all": {
+                "minItems": 1,
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConditionV1"
+                }
+              }
+            },
+            "required": [
+              "all"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "any": {
+                "minItems": 1,
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConditionV1"
+                }
+              }
+            },
+            "required": [
+              "any"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "not": {
+                "$ref": "#/components/schemas/ConditionV1"
+              }
+            },
+            "required": [
+              "not"
+            ]
+          }
+        ]
+      },
+      "EvaluationListItemV1": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "evaluationNumber": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvaluationStatusV1"
+          },
+          "evaluationType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "superseded": {
+            "type": "boolean"
+          },
+          "supersededBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excludedFromAnalytics": {
+            "type": "boolean"
+          },
+          "campaignId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalScore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knockedOut": {
+            "type": "boolean"
+          },
+          "callDateTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "evaluationNumber",
+          "status",
+          "evaluationType",
+          "deleted",
+          "superseded",
+          "supersededBy",
+          "excludedFromAnalytics",
+          "campaignId",
+          "totalScore",
+          "knockedOut",
+          "callDateTime",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "EvaluationListV1": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationListItemV1"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EvaluationStatusV1": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "completed",
+          "not_evaluable",
+          "cancelled"
+        ],
+        "description": "draft | completed | not_evaluable | cancelled. New values may be added."
+      },
+      "EvaluationV1": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "evaluationNumber": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvaluationStatusV1"
+          },
+          "statusReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatusReasonV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluationType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "superseded": {
+            "type": "boolean"
+          },
+          "supersededBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excludedFromAnalytics": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "call": {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fileId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fileName": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "callDateTime": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "durationSec": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "channel": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requestedLanguage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "detectedLanguage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "fileId",
+              "fileName",
+              "callDateTime",
+              "durationSec",
+              "channel",
+              "requestedLanguage",
+              "detectedLanguage"
+            ]
+          },
+          "hierarchy": {
+            "type": "object",
+            "properties": {
+              "organization": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NamedRefV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NamedRefV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "servicePartner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NamedRefV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "campaign": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NamedRefV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "team": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NamedRefV1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "agent": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "displayName": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "externalId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "displayName",
+                      "externalId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "organization",
+              "project",
+              "servicePartner",
+              "campaign",
+              "team",
+              "agent"
+            ]
+          },
+          "questionnaire": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "key",
+              "name",
+              "version"
+            ]
+          },
+          "scores": {
+            "type": "object",
+            "properties": {
+              "totalScore": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "totalScoreWithoutKO": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "knockedOut": {
+                "type": "boolean"
+              },
+              "testAborted": {
+                "type": "boolean"
+              },
+              "totalEarned": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "totalMaxScore": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "totalScore",
+              "totalScoreWithoutKO",
+              "knockedOut",
+              "testAborted",
+              "totalEarned",
+              "totalMaxScore"
+            ]
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockV1"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagV1"
+            }
+          },
+          "insights": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InsightsV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "transcript": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "transcript"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "evaluationNumber",
+          "status",
+          "statusReason",
+          "evaluationType",
+          "superseded",
+          "supersededBy",
+          "excludedFromAnalytics",
+          "createdAt",
+          "updatedAt",
+          "call",
+          "hierarchy",
+          "questionnaire",
+          "scores",
+          "blocks",
+          "tags",
+          "insights",
+          "links"
+        ]
+      },
+      "InsightsV1": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detailedSummary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sentiment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nps": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "category": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "score",
+                  "category",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "csat": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "score",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contactReason": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "key": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "key",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "complaint": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeatContact": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "special1": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "special2": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "callResolution": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "resolved": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "resolutionType": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "followUpRequired": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "resolved",
+                  "resolutionType",
+                  "followUpRequired"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "callClassification": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "primaryReason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "secondaryReason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "customerIntent": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "primaryReason",
+                  "secondaryReason",
+                  "customerIntent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerExperience": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "effortScore": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "satisfactionPrediction": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "npsPrediction": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "churnRisk": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "effortScore",
+                  "satisfactionPrediction",
+                  "npsPrediction",
+                  "churnRisk"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "detailedSummary",
+          "sentiment",
+          "nps",
+          "csat",
+          "contactReason",
+          "complaint",
+          "resolved",
+          "repeatContact",
+          "special1",
+          "special2",
+          "callResolution",
+          "callClassification",
+          "customerExperience"
+        ],
+        "description": "AI insights of the call. Fields the questionnaire does not ask for are null."
+      },
+      "NamedRefV1": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "description": "An entity of the hierarchy: id and current name (null when unknown)."
+      },
+      "QueryResultV1": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "evaluations",
+              "answers",
+              "runs",
+              "activity",
+              "pairs"
+            ]
+          },
+          "range": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "label"
+            ]
+          },
+          "compareRange": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to",
+                  "label"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compare": {
+            "type": "string",
+            "enum": [
+              "none",
+              "previous_period",
+              "same_period_last_year",
+              "target",
+              "reference_population",
+              "custom"
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "timeAxis": {
+            "type": "string",
+            "enum": [
+              "callDate",
+              "uploadedAt",
+              "completedAt"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "dim",
+                    "metric",
+                    "field"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "labelKey": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "string"
+                },
+                "timeGrain": {
+                  "type": "string",
+                  "enum": [
+                    "hour",
+                    "day",
+                    "week",
+                    "month",
+                    "quarter"
+                  ]
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "number",
+                    "percent",
+                    "duration",
+                    "decimal",
+                    "score"
+                  ]
+                },
+                "fieldType": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "kind",
+                "label"
+              ]
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dims": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "values": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "num": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "den": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "n": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "previous": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "previousN": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "delta": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "light": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "good",
+                              "warn",
+                              "bad"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "not_enabled",
+                          "no_data",
+                          "small_sample",
+                          "suppressed",
+                          "retention_cleared"
+                        ]
+                      },
+                      "target": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "num",
+                      "den",
+                      "n",
+                      "previous",
+                      "previousN",
+                      "delta",
+                      "light"
+                    ]
+                  }
+                },
+                "labels": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "dims",
+                "values",
+                "labels"
+              ]
+            }
+          },
+          "totals": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "num": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "den": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "previous": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "previousN": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "delta": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "light": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "good",
+                        "warn",
+                        "bad"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "not_enabled",
+                    "no_data",
+                    "small_sample",
+                    "suppressed",
+                    "retention_cleared"
+                  ]
+                },
+                "target": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "value",
+                "num",
+                "den",
+                "n",
+                "previous",
+                "previousN",
+                "delta",
+                "light"
+              ]
+            }
+          },
+          "metrics": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "nameKey": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "description": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "number",
+                    "percent",
+                    "duration",
+                    "decimal",
+                    "score"
+                  ]
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "higher",
+                    "lower",
+                    "neutral"
+                  ]
+                },
+                "decimals": {
+                  "type": "integer"
+                },
+                "scale": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "number"
+                        },
+                        "max": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "minSample": {
+                  "type": "integer"
+                },
+                "revision": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "definitionChangedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "dataAvailableFrom": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "target": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bands": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "good": {
+                          "type": "number"
+                        },
+                        "warn": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "good",
+                        "warn"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reference": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "id",
+                "name",
+                "nameKey",
+                "description",
+                "format",
+                "direction",
+                "decimals",
+                "scale",
+                "minSample",
+                "revision",
+                "definitionChangedAt",
+                "dataAvailableFrom"
+              ]
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "questionnaire_published",
+                    "prompt_activated",
+                    "campaign_start",
+                    "campaign_end",
+                    "target_changed",
+                    "coaching_held",
+                    "metric_changed",
+                    "note"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "system",
+                    "manual"
+                  ]
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "endAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "labelKey": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "scope": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "enum": [
+                            "org",
+                            "project",
+                            "servicePartner",
+                            "campaign",
+                            "team",
+                            "agent"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "metricIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "createdBy": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "source",
+                "at",
+                "endAt",
+                "label",
+                "labelKey",
+                "scope",
+                "metricIds",
+                "createdBy"
+              ]
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "too_many_values",
+                    "range_clipped",
+                    "field_hidden",
+                    "field_missing",
+                    "metric_deleted",
+                    "value_invalid",
+                    "filter_not_applicable",
+                    "buckets_folded",
+                    "small_sample_excluded",
+                    "retention_partial",
+                    "scores_unmigrated",
+                    "compare_unavailable"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string",
+                  "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+                },
+                "metric": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "cached": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dataset",
+          "range",
+          "compareRange",
+          "compare",
+          "timezone",
+          "timeAxis",
+          "columns",
+          "rows",
+          "totals",
+          "metrics",
+          "annotations",
+          "warnings",
+          "generatedAt",
+          "cached"
+        ],
+        "description": "Rows (`dims` → group values, `values` → Cells, `labels` → display labels in the caller's name mode), totals, metric metadata, the resolved period and warnings. A Cell is {value, num, den, n, previous, previousN, delta, light, reason}: null is never 0 and `reason` says why a value is empty (not_enabled, no_data, small_sample, suppressed, retention_cleared)."
+      },
+      "QuestionV1": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answer": {},
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isNotApplicable": {
+            "type": "boolean"
+          },
+          "earned": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxScore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scorePercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiReasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidenceQuote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "questionId",
+          "label",
+          "type",
+          "answer",
+          "value",
+          "isNotApplicable",
+          "earned",
+          "maxScore",
+          "scorePercent",
+          "source",
+          "comment",
+          "aiReasoning",
+          "evidenceQuote"
+        ]
+      },
+      "ReportingCatalogV1": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "evaluations",
+                    "answers",
+                    "runs",
+                    "activity",
+                    "pairs"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogFieldV1"
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogMetricV1"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "datasets",
+          "fields",
+          "metrics"
+        ],
+        "description": "Datasets, released fields and metrics a reporting query may use."
+      },
+      "ReportingQueryRequestV1": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "type": "string",
+                "enum": [
+                  "evaluations",
+                  "answers",
+                  "runs",
+                  "activity",
+                  "pairs"
+                ]
+              },
+              "metrics": {
+                "minItems": 1,
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{1,63}$"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "inline": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "nameKey": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "descriptionKey": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "description": {
+                              "type": "string",
+                              "maxLength": 2000
+                            },
+                            "dataset": {
+                              "type": "string",
+                              "enum": [
+                                "evaluations",
+                                "answers",
+                                "runs",
+                                "activity",
+                                "pairs"
+                              ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "count",
+                                "ratio",
+                                "sum",
+                                "avg",
+                                "median",
+                                "distinct",
+                                "p50",
+                                "p90"
+                              ]
+                            },
+                            "population": {
+                              "default": "countable",
+                              "type": "string",
+                              "enum": [
+                                "countable",
+                                "all"
+                              ]
+                            },
+                            "filter": {
+                              "$ref": "#/components/schemas/ConditionV1"
+                            },
+                            "field": {
+                              "type": "string",
+                              "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+                            },
+                            "numerator": {
+                              "type": "object",
+                              "properties": {
+                                "agg": {
+                                  "type": "string",
+                                  "enum": [
+                                    "count",
+                                    "sum",
+                                    "distinct"
+                                  ]
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+                                },
+                                "filter": {
+                                  "$ref": "#/components/schemas/ConditionV1"
+                                }
+                              },
+                              "required": [
+                                "agg"
+                              ]
+                            },
+                            "denominator": {
+                              "type": "object",
+                              "properties": {
+                                "agg": {
+                                  "type": "string",
+                                  "enum": [
+                                    "count",
+                                    "sum",
+                                    "distinct"
+                                  ]
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+                                },
+                                "filter": {
+                                  "$ref": "#/components/schemas/ConditionV1"
+                                }
+                              },
+                              "required": [
+                                "agg"
+                              ]
+                            },
+                            "nullRule": {
+                              "default": "exclude",
+                              "type": "string",
+                              "enum": [
+                                "exclude",
+                                "as_zero"
+                              ]
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": [
+                                "higher",
+                                "lower",
+                                "neutral"
+                              ]
+                            },
+                            "format": {
+                              "type": "string",
+                              "enum": [
+                                "number",
+                                "percent",
+                                "duration",
+                                "decimal",
+                                "score"
+                              ]
+                            },
+                            "scale": {
+                              "type": "object",
+                              "properties": {
+                                "min": {
+                                  "type": "number"
+                                },
+                                "max": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "min",
+                                "max"
+                              ]
+                            },
+                            "decimals": {
+                              "default": 1,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 4
+                            },
+                            "minSample": {
+                              "default": 0,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000
+                            },
+                            "defaultBands": {
+                              "type": "object",
+                              "properties": {
+                                "good": {
+                                  "type": "number"
+                                },
+                                "warn": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "good",
+                                "warn"
+                              ]
+                            },
+                            "builtin": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nameKey",
+                            "name",
+                            "descriptionKey",
+                            "description",
+                            "dataset",
+                            "kind",
+                            "direction",
+                            "format",
+                            "builtin"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "inline"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groupBy": {
+                "default": [],
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+                        },
+                        "topN": {
+                          "default": 10,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 50
+                        },
+                        "other": {
+                          "default": true,
+                          "type": "boolean"
+                        },
+                        "includeMissing": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "field"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "time": {
+                          "type": "string",
+                          "enum": [
+                            "hour",
+                            "day",
+                            "week",
+                            "month",
+                            "quarter"
+                          ]
+                        },
+                        "fill": {
+                          "default": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "time"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "dimension": {
+                          "type": "string",
+                          "enum": [
+                            "project",
+                            "servicePartner",
+                            "campaign",
+                            "team",
+                            "agent"
+                          ]
+                        },
+                        "includeMissing": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dimension"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "filters": {
+                "$ref": "#/components/schemas/ConditionV1"
+              },
+              "timeAxis": {
+                "type": "string",
+                "enum": [
+                  "callDate",
+                  "uploadedAt",
+                  "completedAt"
+                ]
+              },
+              "timeRange": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "preset": {
+                        "type": "string",
+                        "enum": [
+                          "today",
+                          "yesterday",
+                          "last_7_days",
+                          "last_14_days",
+                          "last_30_days",
+                          "last_90_days",
+                          "last_12_months",
+                          "this_week",
+                          "last_week",
+                          "this_month",
+                          "last_month",
+                          "this_quarter",
+                          "last_quarter",
+                          "this_year",
+                          "last_year",
+                          "all_available"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "preset"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "custom": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "custom"
+                    ]
+                  }
+                ]
+              },
+              "compare": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "previous_period",
+                      "same_period_last_year",
+                      "target",
+                      "reference_population"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "custom": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "custom"
+                    ]
+                  }
+                ]
+              },
+              "sort": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "pattern": "^(metric:([a-z][a-z0-9_]{1,63}|inline:[0-5])|dim:[0-2])$"
+                  },
+                  "dir": {
+                    "default": "desc",
+                    "type": "string",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ]
+                  }
+                },
+                "required": [
+                  "by"
+                ]
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500
+              }
+            },
+            "required": [
+              "dataset",
+              "metrics"
+            ]
+          },
+          "state": {
+            "default": {
+              "timeRange": {
+                "preset": "last_30_days"
+              },
+              "timeAxis": "callDate",
+              "compare": "previous_period",
+              "projectIds": [],
+              "servicePartnerIds": [],
+              "campaignIds": [],
+              "teamIds": [],
+              "agentIds": [],
+              "questionnaireKeys": [],
+              "evaluationTypes": [],
+              "tags": [],
+              "fields": []
+            },
+            "type": "object",
+            "properties": {
+              "timeRange": {
+                "default": {
+                  "preset": "last_30_days"
+                },
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "preset": {
+                        "type": "string",
+                        "enum": [
+                          "today",
+                          "yesterday",
+                          "last_7_days",
+                          "last_14_days",
+                          "last_30_days",
+                          "last_90_days",
+                          "last_12_months",
+                          "this_week",
+                          "last_week",
+                          "this_month",
+                          "last_month",
+                          "this_quarter",
+                          "last_quarter",
+                          "this_year",
+                          "last_year",
+                          "all_available"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "preset"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "custom": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "custom"
+                    ]
+                  }
+                ]
+              },
+              "timeAxis": {
+                "default": "callDate",
+                "type": "string",
+                "enum": [
+                  "callDate",
+                  "uploadedAt",
+                  "completedAt"
+                ]
+              },
+              "compare": {
+                "default": "previous_period",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "previous_period",
+                      "same_period_last_year",
+                      "target",
+                      "reference_population"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "custom": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "custom"
+                    ]
+                  }
+                ]
+              },
+              "projectIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "servicePartnerIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "campaignIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "teamIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "agentIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "questionnaireKeys": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                }
+              },
+              "evaluationTypes": {
+                "default": [],
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "ai",
+                    "human",
+                    "hybrid"
+                  ]
+                }
+              },
+              "tags": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tagId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "values": {
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    }
+                  },
+                  "required": [
+                    "tagId",
+                    "values"
+                  ]
+                }
+              },
+              "fields": {
+                "default": [],
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "pattern": "^(?:sys\\.(?:evaluations|answers|runs|activity|pairs)\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:q|tag|qtag|cfd)\\.[A-Za-z0-9_-]{1,64}|ins\\.[A-Za-z][A-Za-z0-9]{0,63}|(?:qf|meta)\\.[^\\u0000-\\u001f\\u007f]{1,120})$"
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "eq",
+                        "neq",
+                        "in",
+                        "nin",
+                        "exists",
+                        "missing",
+                        "contains_any",
+                        "contains_all",
+                        "is_true",
+                        "is_false",
+                        "gt",
+                        "gte",
+                        "lt",
+                        "lte",
+                        "between",
+                        "before",
+                        "after",
+                        "contains",
+                        "not_contains"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    },
+                    "values": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "description": "One engine query: `spec` (dataset, up to 6 metric ids, up to 2 groupings plus a time grain, filters, sort, limit) and `state` (period, time axis, compare, hierarchy lists, questionnaire keys, evaluation types, tags, field filters). Field and metric ids come from GET /v1/reporting/catalog."
+      },
+      "StatusReasonV1": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "silent_audio, no_speech, empty_or_corrupt_file, too_short, no_agent_speech, empty_document, all_questions_na, manual (new codes may be added)"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "description": "Why a call is not evaluable or was cancelled."
+      },
+      "TagV1": {
+        "type": "object",
+        "properties": {
+          "tagId": {
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tagId",
+          "name",
+          "value"
+        ],
+        "description": "A tag value (country, product, site, ...) recorded when the call was evaluated."
+      },
+      "TranscriptGoneV1": {
+        "type": "object",
+        "properties": {
+          "purgedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "purgedAt"
+        ],
+        "description": "The transcript was deleted by the retention policy."
+      },
+      "TranscriptSegmentV1": {
+        "type": "object",
+        "properties": {
+          "speaker": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "startTime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endTime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "speaker",
+          "text",
+          "startTime",
+          "endTime"
+        ]
+      },
+      "TranscriptV1": {
+        "type": "object",
+        "properties": {
+          "evaluationId": {
+            "type": "string"
+          },
+          "anonymized": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptSegmentV1"
+            }
+          }
+        },
+        "required": [
+          "evaluationId",
+          "anonymized",
+          "segments"
+        ],
+        "description": "The transcript the evaluation was scored on."
+      }
+    }
+  }
+}
